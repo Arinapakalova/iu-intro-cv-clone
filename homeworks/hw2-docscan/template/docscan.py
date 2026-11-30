@@ -504,7 +504,7 @@ def rectify(img, corners, size=None, aspect=None):
     # 5. Проецируем изображение с репликацией краевых пикселей
     rectified = cv2.warpPerspective(img, M, (W, H), borderMode=cv2.BORDER_REPLICATE)
     
-    return rectified, H
+    return rectified, M
     # ───────────────────────────────────────────────────────────
 
 

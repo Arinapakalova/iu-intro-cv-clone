@@ -230,7 +230,8 @@ def chroma_key(img, bg, lo, hi, open_k=5, close_k=9, feather=2.0):
         
     comp_mask, stats = res
     
-    mask_float = 255.0 - comp_mask.astype(np.float32)  # инверсия: выделяем всё, КРОМЕ фона
+    # comp_mask обозначает объект: внутри берём исходный кадр, снаружи — фон.
+    mask_float = comp_mask.astype(np.float32)
     if feather > 0:
         ksize = int(np.ceil(feather * 3) * 2 + 1)
         if ksize % 2 == 0: 
