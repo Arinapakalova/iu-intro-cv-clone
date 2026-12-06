@@ -158,6 +158,9 @@ def write_ply(path, xyz, colors):
 
 def detect_board(folder, columns, rows, square_m):
     objects, images, names, size = [], [], [], None
+    flags = (cv2.CALIB_CB_NORMALIZE_IMAGE |
+             cv2.CALIB_CB_EXHAUSTIVE |
+             cv2.CALIB_CB_ACCURACY)
     for p in sorted(Path(folder).glob('*')):
         if p.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
             continue
@@ -167,6 +170,9 @@ def detect_board(folder, columns, rows, square_m):
             raise ValueError('Все фото калибровки должны иметь один размер')
         size = current
         ok, corners = cv2.findChessboardCornersSB(gray, (columns, rows))
+        if not ok:
+            ok, corners = cv2.findChessboardCornersSB(
+                gray, (columns, rows), flags=flags)
         if ok:
             objects.append(board_points(columns, rows, square_m))
             images.append(corners)
@@ -243,7 +249,14 @@ def main():
         data = json.loads(Path(args.calibration).read_text(encoding='utf-8'))
         K, distortion = np.float64(data['K']), np.float64(data['distortion'])
         gray = cv2.cvtColor(read_image(args.image), cv2.COLOR_BGR2GRAY)
-        found, corners = cv2.findChessboardCornersSB(gray, (args.columns, args.rows))
+        flags = (cv2.CALIB_CB_NORMALIZE_IMAGE |
+                 cv2.CALIB_CB_EXHAUSTIVE |
+                 cv2.CALIB_CB_ACCURACY)
+        found, corners = cv2.findChessboardCornersSB(
+            gray, (args.columns, args.rows))
+        if not found:
+            found, corners = cv2.findChessboardCornersSB(
+                gray, (args.columns, args.rows), flags=flags)
         if not found:
             raise ValueError('Доска не найдена на кадре измерения')
         objects = board_points(args.columns, args.rows, args.square_m)
