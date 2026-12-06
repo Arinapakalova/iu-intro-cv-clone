@@ -1,0 +1,30 @@
+[
+  {
+    "Z_m": 1.0,
+    "disparity_px": 62.4,
+    "delta_d_px": 1.0,
+    "approx_delta_Z_m": 0.016025641025641028,
+    "exact_delta_Z_m": 0.01577287066246058
+  },
+  {
+    "Z_m": 2.0,
+    "disparity_px": 31.2,
+    "delta_d_px": 1.0,
+    "approx_delta_Z_m": 0.06410256410256411,
+    "exact_delta_Z_m": 0.06211180124223614
+  },
+  {
+    "Z_m": 5.0,
+    "disparity_px": 12.48,
+    "delta_d_px": 1.0,
+    "approx_delta_Z_m": 0.40064102564102566,
+    "exact_delta_Z_m": 0.370919881305638
+  },
+  {
+    "Z_m": 8.0,
+    "disparity_px": 7.8,
+    "delta_d_px": 1.0,
+    "approx_delta_Z_m": 1.0256410256410258,
+    "exact_delta_Z_m": 0.9090909090909101
+  }
+]
