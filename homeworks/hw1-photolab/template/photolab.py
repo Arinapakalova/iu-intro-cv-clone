@@ -217,43 +217,42 @@ def largest_component(mask, min_area=200):
     return comp_mask, stat_dict
 
 
-def chroma_key(img, bg, lo, hi, open_k=5, close_k=9, feather=2.0):
-    """Объект по цвету → на новый фон. Возвращает (композит, маска объекта, статистика)."""
+def _component_count(mask):
+    """Число связных компонент без фона."""
+    return max(0, int(cv2.connectedComponents(mask)[0]) - 1)
+
+
+def _composite_largest_mask(img, bg, mask, feather=2.0):
+    """Выбрать крупнейшую компоненту готовой маски и наложить объект на фон."""
     h, w = img.shape[:2]
     bg = cv2.resize(bg, (w, h), interpolation=cv2.INTER_AREA if bg.shape[0] > h else cv2.INTER_LINEAR)
-    
-    mask = color_mask(img, lo, hi, open_k, close_k)
-    
+
     res = largest_component(mask)
     if res is None:
         raise ValueError("На маске не найдено ни одного компонента с площадью выше минимальной.")
-        
     comp_mask, stats = res
-    
-    # comp_mask обозначает объект: внутри берём исходный кадр, снаружи — фон.
+
     mask_float = comp_mask.astype(np.float32)
     if feather > 0:
         ksize = int(np.ceil(feather * 3) * 2 + 1)
-        if ksize % 2 == 0: 
-            ksize += 1
-        mask_blur = cv2.GaussianBlur(mask_float, (ksize, ksize), feather)
-    else:
-        mask_blur = mask_float
-        
-    alpha = mask_blur / 255.0
-    alpha = np.expand_dims(alpha, axis=2)
-    
-    composite_float = img.astype(np.float32) * alpha + bg.astype(np.float32) * (1.0 - alpha)
-    composite = as_uint8(composite_float)
-    
+        mask_float = cv2.GaussianBlur(mask_float, (ksize, ksize), feather)
+
+    alpha = mask_float[..., None] / 255.0
+    composite = as_uint8(img.astype(np.float32) * alpha + bg.astype(np.float32) * (1.0 - alpha))
     stats["mask_pct"] = round(100.0 * (comp_mask > 0).mean(), 2)
-    
-    contours, hierarchy = cv2.findContours(comp_mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
-    holes = 0
-    if hierarchy is not None:
-        holes = sum(1 for h in hierarchy[0] if h[3] != -1)
-    stats["holes"] = holes
-    
+
+    _, hierarchy = cv2.findContours(comp_mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    stats["holes"] = 0 if hierarchy is None else sum(1 for item in hierarchy[0] if item[3] != -1)
+    return composite, comp_mask, stats
+
+
+def chroma_key(img, bg, lo, hi, open_k=5, close_k=9, feather=2.0):
+    """Объект по цвету → на новый фон. Возвращает (композит, маска объекта, статистика)."""
+    raw_mask = color_mask(img, lo, hi, 0, 0)
+    mask = color_mask(img, lo, hi, open_k, close_k)
+    composite, comp_mask, stats = _composite_largest_mask(img, bg, mask, feather)
+    stats["raw_components"] = _component_count(raw_mask)
+    stats["clean_components"] = _component_count(mask)
     return composite, comp_mask, stats
 
 
@@ -490,7 +489,16 @@ def cmd_chromakey(a):
         lo, hi = hsv_box_from(img[y:y + h, x:x + w].reshape(-1, 3))
     else:
         lo, hi = a.lo, a.hi
-    comp, mask, stats = chroma_key(img, bg, lo, hi, a.open, a.close, a.feather)
+    if a.sample_background:
+        # Дополнительный режим для собственной съёмки: заданный цвет принадлежит фону,
+        # поэтому после морфологии инвертируем маску и оставляем крупнейший объект.
+        raw = cv2.bitwise_not(color_mask(img, lo, hi, 0, 0))
+        cleaned = cv2.bitwise_not(color_mask(img, lo, hi, a.open, a.close))
+        comp, mask, stats = _composite_largest_mask(img, bg, cleaned, a.feather)
+        stats["raw_components"] = _component_count(raw)
+        stats["clean_components"] = _component_count(cleaned)
+    else:
+        comp, mask, stats = chroma_key(img, bg, lo, hi, a.open, a.close, a.feather)
     imwrite(a.out, comp)
     if a.mask:
         imwrite(a.mask, mask)
@@ -550,6 +558,8 @@ def build_parser():
     s = sub.add_parser("chromakey", help="объект по цвету на новый фон"); s.add_argument("image"); s.add_argument("--bg", required=True)
     s.add_argument("--lo", type=_ints, help="H,S,V нижняя граница"); s.add_argument("--hi", type=_ints, help="H,S,V верхняя граница")
     s.add_argument("--sample", type=_ints, help="x,y,w,h — прямоугольник на объекте: границы снимаются с него")
+    s.add_argument("--sample-background", action="store_true",
+                   help="проба/границы задают цвет фона; маска инвертируется до выбора объекта")
     s.add_argument("--open", type=int, default=5); s.add_argument("--close", type=int, default=9); s.add_argument("--feather", type=float, default=2.0)
     s.add_argument("-o", "--out", required=True); s.add_argument("--mask", help="PNG маски объекта"); s.set_defaults(fn=cmd_chromakey)
 
